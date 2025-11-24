@@ -21,8 +21,7 @@ def drawCircuits(qcs: list[QuantumCircuit], format: str, filename: str = 'quantu
             case 'text':
                 qc.draw(output='text', filename=f"output_pictures/{directory_name}/{filename}_{i}.txt")
 
-def drawOrigAndModCircuits(qc_orig: QuantumCircuit, qc_mod: list[QuantumCircuit], filename_prefix: str = ""):
-    drawCircuit(qc_orig, 'mpl', filename=f'{filename_prefix}original_circuit')
+def drawOrigAndMutCircuits(qc_mod: list[QuantumCircuit], filename_prefix: str = "", format: str ='mpl'):
     drawCircuits(qc_mod, 'mpl', filename=f'{filename_prefix}mutant_circuit')
 
 if __name__ == "__main__":

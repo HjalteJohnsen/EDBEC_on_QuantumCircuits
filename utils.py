@@ -1,10 +1,16 @@
+# Qiskit Imports
+from qiskit import QuantumCircuit, transpile
+
+# Personal Imports
+from simulate import ideal_sim, noisy_sim
 from mutators import *
-from qiskit import QuantumCircuit
 
 def findGateCount(circuit: QuantumCircuit, debug: bool = False) -> dict:
-    accs = {'x': 0, 'y': 0, 'z': 0, 'h': 0, 'cx': 0}
+    gates = ['x','y','z','h','cx']
+    accs = {'I': len(circuit.data)-2,'x': 0, 'y': 0, 'z': 0, 'h': 0, 'cx': 0}
     for gate in circuit.data:
-        accs[f"{gate.name}"] += 1
+        if gate.name in gates:
+            accs[f"{gate.name}"] += 1
     
     if debug:
         print(f"Accs is: {accs}\n\n")
@@ -15,6 +21,8 @@ def findEligibleMutatorCount(gate_counts: dict, mutators: list[AbstractMutation]
     eligible_counts = {}
     for mutator in mutators:
         match mutator:
+            case NoMut():
+                eligible_counts[mutator] = gate_counts['I']
             case CxDirecSwap():
                 eligible_counts[mutator] = gate_counts['cx']
             case PauliTypeSwap():
@@ -26,3 +34,20 @@ def findEligibleMutatorCount(gate_counts: dict, mutators: list[AbstractMutation]
         print(f"Eligible_counts is: {eligible_counts}\n\n")
 
     return eligible_counts
+
+def transpileAndRunCircuit(qc, ideal_simulator, noisy_simulator, shots):
+    transpiled_ideal_qc = transpile(qc, ideal_simulator)
+    transpiled_noisy_qc = transpile(qc, noisy_simulator)
+
+    ideal_qc_count = ideal_sim(transpiled_ideal_qc, shots, ideal_simulator)
+    noisy_qc_count = noisy_sim(transpiled_noisy_qc, shots, noisy_simulator)
+
+    return ideal_qc_count, noisy_qc_count
+
+def printSampleProb(outputs: dict):
+        for i in outputs:
+            print(f"{i} has sample probability = {outputs[i]}")
+
+def printCircuitCounts(ideal_qc_count, ideal_mutant_count, noisy_qc_count, noisy_mutant_count):
+    print(f"Ideal non-mutated: {ideal_qc_count}\nIdeal mutated: {ideal_mutant_count}\n")
+    print(f"Noisy non-mutated: {noisy_qc_count}\nNoisy mutated: {noisy_mutant_count}")

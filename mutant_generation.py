@@ -1,6 +1,6 @@
 from qiskit.converters import circuit_to_dag, dag_to_circuit
 from mutators import *
-from gate_mod import mutateGate
+from mutate import mutateGate
 from utils import findEligibleMutatorCount, findGateCount
 
 import random
