@@ -1,6 +1,9 @@
 # Qiskit Imports
 from qiskit import QuantumCircuit, transpile
 
+# Other Imports
+import math
+
 # Personal Imports
 from simulate import ideal_sim, noisy_sim
 from mutators import *
@@ -35,14 +38,17 @@ def findEligibleMutatorCount(gate_counts: dict, mutators: list[AbstractMutation]
 
     return eligible_counts
 
-def transpileAndRunCircuit(qc, ideal_simulator, noisy_simulator, shots):
+def transpileAndRunCircuit(ideal_storage_dict, noisy_storage_dict, qc, ideal_simulator, noisy_simulator, shots):
     transpiled_ideal_qc = transpile(qc, ideal_simulator)
     transpiled_noisy_qc = transpile(qc, noisy_simulator)
 
     ideal_qc_count = ideal_sim(transpiled_ideal_qc, shots, ideal_simulator)
     noisy_qc_count = noisy_sim(transpiled_noisy_qc, shots, noisy_simulator)
 
-    return ideal_qc_count, noisy_qc_count
+    for key in ideal_qc_count:
+        ideal_storage_dict[key] += ideal_qc_count[key]
+    for key in noisy_qc_count:
+        noisy_storage_dict[key] += noisy_qc_count[key]
 
 def printSampleProb(outputs: dict):
         for i in outputs:
@@ -51,3 +57,16 @@ def printSampleProb(outputs: dict):
 def printCircuitCounts(ideal_qc_count, ideal_mutant_count, noisy_qc_count, noisy_mutant_count):
     print(f"Ideal non-mutated: {ideal_qc_count}\nIdeal mutated: {ideal_mutant_count}\n")
     print(f"Noisy non-mutated: {noisy_qc_count}\nNoisy mutated: {noisy_mutant_count}")
+
+def initDict(qubits: int):
+    keys = []
+    for i in range(qubits):
+        keys.append([])
+        for j in range(2):
+            if i <= 0:
+                keys[i].append(str(j))
+            else:
+                for item in keys[i-1]:
+                    keys[i].append(str(j) + item)
+
+    return dict(zip(keys[-1], [0 for _ in range(2**qubits)]))

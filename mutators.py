@@ -4,6 +4,8 @@ from qiskit.circuit.library import CXGate, XGate, YGate, ZGate
 import random
 
 class PauliTypeSwap(AbstractMutation):
+    name = 'PauliSwap'
+
     def mutate(self, node, qc_mod_dag: DAGCircuit, gate_num, count):
         gatelist = ['x', 'y', 'z']
         rnum = random.randint(1,3)
@@ -28,6 +30,8 @@ class PauliTypeSwap(AbstractMutation):
             qc_mod_dag.apply_operation_back(node.op, qargs=node.qargs, cargs=node.cargs)
 
 class Delete(AbstractMutation):
+    name = 'Delete'
+
     def mutate(self, node, qc_mod_dag: DAGCircuit, gate_num, count):
         count["i"] = count["i"] + 1
         if count["i"] == gate_num:
@@ -36,6 +40,8 @@ class Delete(AbstractMutation):
         qc_mod_dag.apply_operation_back(node.op, qargs=node.qargs, cargs=node.cargs)
 
 class CxDirecSwap(AbstractMutation):
+    name = 'CxSwap'
+
     def mutate(self, node, qc_mod_dag: DAGCircuit, gate_num, count):
         if node.name == 'cx':
             count["i"] = count["i"] + 1
@@ -48,5 +54,7 @@ class CxDirecSwap(AbstractMutation):
             qc_mod_dag.apply_operation_back(node.op, qargs=node.qargs, cargs=node.cargs)
 
 class NoMut(AbstractMutation):
+    name = 'NoMut'
+    
     def mutate(self, node, qc_mod_dag: DAGCircuit, gate_num, count):
         qc_mod_dag.apply_operation_back(node.op, qargs=node.qargs, cargs=node.cargs)

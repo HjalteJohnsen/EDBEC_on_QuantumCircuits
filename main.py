@@ -1,133 +1,156 @@
 import sys
 import os
-# sys.stdout.reconfigure(encoding='utf-8')
+sys.stdout.reconfigure(encoding='utf-8')
 
 # Qiskit imports
-from qiskit_aer import AerSimulator
-from qiskit_ibm_runtime.fake_provider import FakeVigoV2
-
-# Other imports
-import random
-from itertools import repeat
-from math import log
+from qiskit.circuit.library import StatePreparation
+from qiskit.exceptions import MissingOptionalLibraryError
+from qiskit.circuit.library.phase_oracle import PhaseOracleGate
+from qiskit.synthesis.boolean.boolean_expression import BooleanExpression
+from qiskit.visualization import plot_histogram
+from qiskit import QuantumCircuit
+from qiskit_algorithms import Grover, AmplificationProblem
+from qiskit.primitives import StatevectorSampler
 
 # Personal imports
-from mutant_generation import *
-from draw_circuits import drawOrigAndMutCircuits, drawCircuit
 from mutators import NoMut, CxDirecSwap, PauliTypeSwap, Delete
 from timeFncCall import timeFncCall
-from probability_utils import *
-from utils import transpileAndRunCircuit, printSampleProb, printCircuitCounts
+from equivalence import equivalenceCheck
+from mutant_generation import *
 
-
-
-# Global declarations
-# Simulator declaration
-sim_ideal = AerSimulator()
-sim_noise = AerSimulator.from_backend(FakeVigoV2())
 
 # Statistical parameters
-confidence_level = 0 # 0 < confidence_level < 1
-alpha = confidence_level / 2
-beta = confidence_level / 2
+alpha = 0.01 # 0 < confidence_level < 1
 
 cumulative_sum = 0
 
-# Config definition
-draw = False
 
+
+# Required max width of confidence interval
+width_requirement = alpha
+
+# Configuration
+print_circuits = True
+ideal = False
+draw = False
 no_mut = False
 num_mutations = 1 # Not used yet
 num_mutants = 36
-
-mutant_names = []
+mutator_names = []
 mutators = []
+shot_step = 100
+max_shots = 10*shot_step
 
-shots = 10000
-
-# a = log((beta/(1-alpha)))
-# b = log(((1-beta)/alpha))
-
-
-
+# Eventually refactor to a factory
 if not no_mut:
-    mutant_names = ['CxSwap', 'PauliSwap', 'Delete']
-    mutators = [CxDirecSwap(), PauliTypeSwap(), Delete()]
+    mutators = [Delete()]#[CxDirecSwap(), PauliTypeSwap(), Delete()]
 else:
-    mutant_names.append('NoMut')
     mutators = [NoMut(), CxDirecSwap(), PauliTypeSwap(), Delete()]
-
-def initDict():
-    keys = []
-    for i in range(qubits):
-        keys.append([])
-        for j in range(2):
-            if i <= 0:
-                keys[i].append(str(j))
-            else:
-                for item in keys[i-1]:
-                    keys[i].append(str(j) + item)
-
-    return dict(zip(keys[-1], [0 for _ in range(2**qubits)]))
 
 
 if __name__ == "__main__":
-    # Test circuit definition
+    # Test grover circuit definition
 
-    qubits = 3
+    # qc = QuantumCircuit(qubits)
 
-    qc = QuantumCircuit(qubits)
+    # qc.append(StatePreparation('111'), [0, 1, 2])
 
-    qc.x(2)
+    # Found on: https://qiskit-community.github.io/qiskit-algorithms/tutorials/07_grover_examples.html
+    # Visited: 10/12/2025
 
-    qc.z(1)
-
-    qc.cx(2,1)
-
-    qc.y(0)
-
-    qc.cx(1,0)
-
-    qc.cx(1,2)
-
-    qc.measure_all()
+    input_3sat_instance = """
+        c example DIMACS-CNF 3-SAT
+        p cnf 3 5
+        -1 -2 -3 0
+        1 -2 3 0
+        1 2 -3 0
+        1 -2 -3 0
+        -1 2 3 0
+        """
 
 
+    oracle = None
+    
+    oracle = PhaseOracleGate(BooleanExpression.from_dimacs(input_3sat_instance).expression)
+    
+    problem = None
+    
+    problem = AmplificationProblem(oracle)
+
+    grover = Grover(sampler=StatevectorSampler())
+    
+    result = grover.amplify(problem)
+    print(result.assignment)
+        
+    print(grover)
+
+    # if result is not None:
+    #     plot_histogram(result.circuit_results[0], filename="testhistogram")
+    
+    qc = grover.construct_circuit(problem, 5, measurement=True)
+
+    qubits = len(qc.qubits)
 
     mutants = generateRandomMutants(qc, mutators, num_mutants, rand_dist=False, debug=False)
     sample_mutant: QuantumCircuit = mutants[0][0]
 
+    equivalenceCheck(qc, sample_mutant, qubits, mutators, mutants, shot_step, max_shots, alpha, True)
 
-
-    if draw:
-        drawCircuit(qc, 'mpl', filename=f'original_circuit')
-        for list, name in zip(mutants, mutant_names):
-            drawOrigAndMutCircuits(list, name, 'mpl')
 
     
-    # ideal_qc_count, noisy_qc_count, ideal_mutant_count, noisy_mutant_count = dict()
-
-    ideal_qc_count, noisy_qc_count = transpileAndRunCircuit(qc, sim_ideal, sim_noise, shots)
-    ideal_mutant_count, noisy_mutant_count = transpileAndRunCircuit(sample_mutant, sim_ideal, sim_noise, shots)
 
 
-    noisy_qc_probs = computeSampleProb(noisy_qc_count, shots)
-    noisy_mutant_probs = computeSampleProb(noisy_mutant_count, shots)
-
-    # Division by zero errors manifested as key errors
-    # Compute likelyhood from both sides assuming 
-    qc_log_likelyhood = computeLogLikelyhood(noisy_mutant_count, noisy_qc_probs)
-    mutant_log_likelyhood = computeLogLikelyhood(noisy_qc_count, noisy_mutant_probs)
-
-    # print(sample_mutant)
+    
 
 
 
-    # printSampleProb(noisy_qc_probs)
 
-    printCircuitCounts(ideal_qc_count, ideal_mutant_count, noisy_qc_count, noisy_mutant_count)
-    print()
-    print(qc_log_likelyhood)
-    print(mutant_log_likelyhood)
 
-    # print(timeFncCall(lambda: ideal_sim(transpiled_ideal_qc, shots, sim_ideal), 1000))
+
+
+
+
+
+
+
+
+
+"""
+noisy_combined_probs = {}
+    for key in ref_dict.keys():
+        try:
+            qc_count = noisy_qc_count[key]
+        except Exception:
+            qc_count = 0
+        try:
+            mutant_count = noisy_mutant_count[key]
+        except Exception:
+            mutant_count = 0
+        noisy_combined_probs[key] = (qc_count + mutant_count)/(2*shots) # Two runs, qc & mutant
+
+
+    # Null Hypothesis: Circuits are equivalent after mutation
+
+    # Alternate Hypothesis: Circuits are different after mutation
+
+
+    sum = 0
+    for key in ref_dict.keys():
+        try:
+            qc_count = noisy_qc_count[key]
+        except Exception:
+            continue
+        try:
+            mutant_count = noisy_mutant_count[key]
+        except Exception:
+            continue
+        temp_x = qc_count * math.log(noisy_qc_probs[key]/noisy_combined_probs[key])
+        temp_y = mutant_count * math.log(noisy_mutant_probs[key]/noisy_combined_probs[key])
+        sum += temp_x + temp_y
+    sum *= 2
+
+
+    out = chi2.logsf(sum, (2**qubits - 1))
+    print(qc)
+    print(sample_mutant)
+    print(np.exp(out))"""

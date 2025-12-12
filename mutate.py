@@ -12,13 +12,15 @@ def mutateGate(qc: QuantumCircuit, mutation: AbstractMutation, gate_num: int) ->
         qc_dag = circuit_to_dag(qc)
 
         # Create a variable to build the modified DAG into
-        qc_mod_dag = DAGCircuit()
+        qc_mod_dag: DAGCircuit = DAGCircuit()
 
         # Copy the qubits over to new circuit
         qc_mod_dag.add_qreg(qc_dag.qregs['q'])
 
-        # Copy the classical registers over
-        qc_mod_dag.add_clbits(qc_dag.cregs['meas'])
+        # Copy the classical registers over, if they exist
+        for i in qc_dag.cregs:
+            qc_mod_dag.add_creg(qc_dag.cregs[i])
+        
 
         # Loop through all nodes in the original DAG
         # Apply mutation when applicable and add to output DAG
