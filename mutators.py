@@ -8,22 +8,24 @@ class PauliTypeSwap(AbstractMutation):
 
     def mutate(self, node, qc_mod_dag: DAGCircuit, gate_num, count):
         gatelist = ['x', 'y', 'z']
-        rnum = random.randint(1,3)
 
-        if node.name in gatelist:
+        # Accept either gate name strings or operation class names
+        node_name = getattr(node, 'name', None)
+
+        if node_name in gatelist:
             count["i"] = count["i"] + 1
             if count["i"] == gate_num:
                 self.swapped = True
                 usableGates = gatelist.copy()
-                usableGates.remove(node.name)
-                selectedGateName = usableGates[rnum % 2]
-                match selectedGateName:
-                    case 'x':
-                        qc_mod_dag.apply_operation_back(XGate(), qargs=node.qargs, cargs=node.cargs)
-                    case 'y':
-                        qc_mod_dag.apply_operation_back(YGate(), qargs=node.qargs, cargs=node.cargs)
-                    case 'z':
-                        qc_mod_dag.apply_operation_back(ZGate(), qargs=node.qargs, cargs=node.cargs)
+                usableGates.remove(node_name)
+                # pick uniformly from the remaining two
+                selectedGateName = random.choice(usableGates)
+                if selectedGateName == 'x':
+                    qc_mod_dag.apply_operation_back(XGate(), qargs=node.qargs, cargs=node.cargs)
+                elif selectedGateName == 'y':
+                    qc_mod_dag.apply_operation_back(YGate(), qargs=node.qargs, cargs=node.cargs)
+                else:
+                    qc_mod_dag.apply_operation_back(ZGate(), qargs=node.qargs, cargs=node.cargs)
                 return
             qc_mod_dag.apply_operation_back(node.op, qargs=node.qargs, cargs=node.cargs)
         else:

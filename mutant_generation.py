@@ -17,6 +17,11 @@ def generateMutant(circuit: QuantumCircuit, mutator: AbstractMutation,
 
 def generateXMutants(circuit: QuantumCircuit, mutator: AbstractMutation,
                      num_mutants: int, gate_limit: int, debug: bool = False):
+    if gate_limit <= 0:
+        if debug:
+            print(f"Gate limit is: {gate_limit} (skipping mutation)\n\n")
+        return []
+    
     output = [generateMutant(circuit, mutator, random.randint(1, gate_limit), debug=debug) for _ in range(num_mutants)]
 
     if debug:
@@ -27,7 +32,18 @@ def generateXMutants(circuit: QuantumCircuit, mutator: AbstractMutation,
 def generateAllMutants(circuit: QuantumCircuit, mutators: list[AbstractMutation],
                        num_mutants: list[int], gate_limits: dict, debug: bool = False):
     
-    output = [generateXMutants(circuit, mutators[i], num_mutants[i], gate_limits[mutators[i]], debug=debug) for i in range(len(mutators))]
+    output = [generateXMutants(circuit, mutators[i], num_mutants[i], gate_limits.get(mutators[i].getName(), 0), debug=debug) for i in range(len(mutators))]
+    
+    # Debug: show which mutator produced an empty list when debug is enabled
+    if debug:
+        for i, mut in enumerate(mutators):
+            name = mut.getName()
+            limit = gate_limits.get(name, 0)
+            produced = len(output[i]) if i < len(output) else 0
+            print(f"Mutator {name}: gate_limit={limit}, generated={produced}")
+
+    # Keep empty lists so caller can see all mutator groups (including zero-eligible)
+    # output remains as generated in the same ordering as `mutators`
 
     if debug:
         #print(f"\n\n")
@@ -35,7 +51,7 @@ def generateAllMutants(circuit: QuantumCircuit, mutators: list[AbstractMutation]
 
     return output 
 
-def generateRandomMutants(circuit: QuantumCircuit, mutators: list[AbstractMutation], num_total_mutants: int, rand_dist: bool = True, debug: bool = False):
+def generateMutants(circuit: QuantumCircuit, mutators: list[AbstractMutation], num_total_mutants: int, rand_dist: bool = True, debug: bool = False):
     remaining_mutant_count = num_total_mutants
     mutant_counts = []
 
@@ -61,4 +77,10 @@ def generateRandomMutants(circuit: QuantumCircuit, mutators: list[AbstractMutati
 
         mutant_counts.append(count_round_up)
 
-    return generateAllMutants(circuit, mutators, mutant_counts, findEligibleMutatorCount(findGateCount(circuit, debug=debug), mutators, debug=debug), debug=debug)
+    gate_limits = findEligibleMutatorCount(findGateCount(circuit, debug=debug), mutators, debug=debug)
+    if debug:
+        print(f"Mutators: {[m.getName() for m in mutators]}")
+        print(f"Mutant counts: {mutant_counts}")
+        print(f"Gate limits: {gate_limits}")
+
+    return generateAllMutants(circuit, mutators, mutant_counts, gate_limits, debug=debug)

@@ -3,20 +3,18 @@ import os
 sys.stdout.reconfigure(encoding='utf-8')
 
 # Qiskit imports
-from qiskit.circuit.library import StatePreparation
-from qiskit.exceptions import MissingOptionalLibraryError
-from qiskit.circuit.library.phase_oracle import PhaseOracleGate
-from qiskit.synthesis.boolean.boolean_expression import BooleanExpression
+
 from qiskit.visualization import plot_histogram
 from qiskit import QuantumCircuit
-from qiskit_algorithms import Grover, AmplificationProblem
-from qiskit.primitives import StatevectorSampler
+
 
 # Personal imports
 from mutators import NoMut, CxDirecSwap, PauliTypeSwap, Delete
+from draw_circuits import drawCircuit
 from timeFncCall import timeFncCall
 from equivalence import equivalenceCheck
 from mutant_generation import *
+from utils import groverExampleCircuit
 
 
 # Statistical parameters
@@ -24,22 +22,19 @@ alpha = 0.01 # 0 < confidence_level < 1
 
 cumulative_sum = 0
 
-
-
-# Required max width of confidence interval
-width_requirement = alpha
-
 # Configuration
-print_circuits = True
+print_circuits = False
 ideal = False
-draw = False
-no_mut = False
+draw = True
+no_mut = True
+use_grover = False
+init_state_analysis = False
 num_mutations = 1 # Not used yet
-num_mutants = 36
+num_mutants = 100
 mutator_names = []
 mutators = []
-shot_step = 100
-max_shots = 10*shot_step
+shot_step = 5000
+max_shots = 25*shot_step
 
 # Eventually refactor to a factory
 if not no_mut:
@@ -49,108 +44,40 @@ else:
 
 
 if __name__ == "__main__":
-    # Test grover circuit definition
 
-    # qc = QuantumCircuit(qubits)
-
-    # qc.append(StatePreparation('111'), [0, 1, 2])
-
-    # Found on: https://qiskit-community.github.io/qiskit-algorithms/tutorials/07_grover_examples.html
-    # Visited: 10/12/2025
-
-    input_3sat_instance = """
-        c example DIMACS-CNF 3-SAT
-        p cnf 3 5
-        -1 -2 -3 0
-        1 -2 3 0
-        1 2 -3 0
-        1 -2 -3 0
-        -1 2 3 0
-        """
-
-
-    oracle = None
+    if use_grover:
+        qc = groverExampleCircuit()
+    else:
+        qc = QuantumCircuit(5)
+        qc.x(2)
+        qc.h(3)
+        qc.cx(3,4)
+        qc.z(4)
+        qc.cx(4,1)
+        qc.cx(2,3)
+        qc.y(0)
+        qc.cx(0,2)
+        qc.measure_all()
     
-    oracle = PhaseOracleGate(BooleanExpression.from_dimacs(input_3sat_instance).expression)
+    if draw:
+        drawCircuit(qc, 'mpl', filename=f'initial_circuit')
     
-    problem = None
-    
-    problem = AmplificationProblem(oracle)
-
-    grover = Grover(sampler=StatevectorSampler())
-    
-    result = grover.amplify(problem)
-    print(result.assignment)
-        
-    print(grover)
-
-    # if result is not None:
-    #     plot_histogram(result.circuit_results[0], filename="testhistogram")
-    
-    qc = grover.construct_circuit(problem, 5, measurement=True)
-
     qubits = len(qc.qubits)
 
-    mutants = generateRandomMutants(qc, mutators, num_mutants, rand_dist=False, debug=False)
-    sample_mutant: QuantumCircuit = mutants[0][0]
-
-    equivalenceCheck(qc, sample_mutant, qubits, mutators, mutants, shot_step, max_shots, alpha, True)
-
-
+    mutants = generateMutants(qc, mutators, num_mutants, rand_dist=False, debug=False)
     
+    # Define dictionary to collect how many of the mutants of each type
+    # were found equivalent
+    equivalence_results = dict()
 
+    i = 0
 
-    
+    for mutant_list in mutants:
+        i += 1
+        counter = 0
+        for mutant in mutant_list:
+            if equivalenceCheck(qc, mutant, qubits, mutators, mutants, shot_step, max_shots, alpha, print_circuits = print_circuits)['equivalent']:
+                counter += 1
+        equivalence_results[mutators[i-1].getName()] = (counter, len(mutant_list))
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-"""
-noisy_combined_probs = {}
-    for key in ref_dict.keys():
-        try:
-            qc_count = noisy_qc_count[key]
-        except Exception:
-            qc_count = 0
-        try:
-            mutant_count = noisy_mutant_count[key]
-        except Exception:
-            mutant_count = 0
-        noisy_combined_probs[key] = (qc_count + mutant_count)/(2*shots) # Two runs, qc & mutant
-
-
-    # Null Hypothesis: Circuits are equivalent after mutation
-
-    # Alternate Hypothesis: Circuits are different after mutation
-
-
-    sum = 0
-    for key in ref_dict.keys():
-        try:
-            qc_count = noisy_qc_count[key]
-        except Exception:
-            continue
-        try:
-            mutant_count = noisy_mutant_count[key]
-        except Exception:
-            continue
-        temp_x = qc_count * math.log(noisy_qc_probs[key]/noisy_combined_probs[key])
-        temp_y = mutant_count * math.log(noisy_mutant_probs[key]/noisy_combined_probs[key])
-        sum += temp_x + temp_y
-    sum *= 2
-
-
-    out = chi2.logsf(sum, (2**qubits - 1))
-    print(qc)
-    print(sample_mutant)
-    print(np.exp(out))"""
+    print(equivalence_results)
